@@ -1,0 +1,65 @@
+# ===========================
+# Secrets & Environment
+# ===========================
+.env
+.env.*
+!.env.example
+
+# ===========================
+# Python Virtual Environments
+# ===========================
+.venv/
+venv/
+env/
+
+# ===========================
+# Python Cache & Bytecode
+# ===========================
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyo
+*.pyd
+
+# ===========================
+# Generated / Data Directories
+# ===========================
+chroma_db/
+backend/temp/
+temp/
+
+# ===========================
+# Databases
+# ===========================
+*.db
+*.sqlite
+*.sqlite3
+
+# ===========================
+# IDE / Editor
+# ===========================
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# ===========================
+# OS Files
+# ===========================
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# ===========================
+# Logs
+# ===========================
+*.log
+debug.json
+
+# ===========================
+# Generated / Data Directories
+# ===========================
+chroma_db/
+backend/temp/
+temp/
+*_pages.json
