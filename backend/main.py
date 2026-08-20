@@ -19,25 +19,40 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
+@app.middleware("http")
+async def prevent_frontend_cache(request, call_next):
+    response = await call_next(request)
+    if request.url.path in ("/", "/index.html") or request.url.path.endswith(".html"):
+        response.headers["Cache-Control"] = (
+            "no-store, no-cache, must-revalidate, max-age=0"
+        )
+        response.headers["Pragma"] = "no-cache"
+        response.headers["Expires"] = "0"
+    return response
+
+
 TEMP_DIR = "./temp"
 os.makedirs(TEMP_DIR, exist_ok=True)
+
 
 class ChatMessage(BaseModel):
     role: str
     content: str
+
 
 class ChatRequest(BaseModel):
     message: str
     book_type: str = "coding"
     history: list[ChatMessage] = []
 
+
 @app.post("/api/upload")
 async def upload_document(
-    file: UploadFile = File(...), 
-    book_type: str = Form("coding")
+    file: UploadFile = File(...), book_type: str = Form("coding")
 ):
     """
-    Endpoint for uploading a PDF/Image. It saves the file to disk and passes the path 
+    Endpoint for uploading a PDF/Image. It saves the file to disk and passes the path
     to the RAG engine for processing.
     """
     try:
@@ -45,16 +60,19 @@ async def upload_document(
         temp_dir = "./temp"
         os.makedirs(temp_dir, exist_ok=True)
         file_path = os.path.join(temp_dir, file.filename)
-        
+
         with open(file_path, "wb") as buffer:
             shutil.copyfileobj(file.file, buffer)
-            
+
         # Process the document for RAG, passing the mode!
         process_and_store_document(file_path, book_type)
-        
-        return {"message": f"Successfully processed {file.filename} as a {book_type} document!"}
+
+        return {
+            "message": f"Successfully processed {file.filename} as a {book_type} document!"
+        }
     except Exception as e:
         return {"error": str(e)}
+
 
 @app.post("/api/chat")
 async def chat_endpoint(request: ChatRequest):
@@ -69,6 +87,7 @@ async def chat_endpoint(request: ChatRequest):
     except Exception as e:
         return {"error": f"Failed to query system: {str(e)}"}
 
+
 # Serve the static frontend files
 # This allows the API to serve index.html directly from the root URL "/"
 frontend_path = os.path.join(os.path.dirname(__file__), "..", "frontend")
@@ -77,6 +96,7 @@ if os.path.exists(frontend_path):
 
 if __name__ == "__main__":
     import uvicorn
+
     # Cloud providers inject a dynamic PORT environment variable. We use 8000 as a fallback.
     port = int(os.environ.get("PORT", 8000))
     uvicorn.run("main:app", host="0.0.0.0", port=port)

@@ -31,7 +31,7 @@ const modeStates = {
 };
 
 // Function to switch modes
-window.setMode = function(mode) {
+window.setMode = function (mode) {
     // 1. Save current state before switching
     modeStates[currentMode].chatHtml = chatBox.innerHTML;
     modeStates[currentMode].successMsg = uploadSuccess.classList.contains('hidden') ? '' : successText.innerText;
@@ -43,14 +43,14 @@ window.setMode = function(mode) {
 
     // 3. Restore state for the new mode
     chatBox.innerHTML = modeStates[currentMode].chatHtml;
-    
+
     if (modeStates[currentMode].successMsg) {
         successText.innerText = modeStates[currentMode].successMsg;
         uploadSuccess.classList.remove('hidden');
     } else {
         uploadSuccess.classList.add('hidden');
     }
-    
+
     chatBox.scrollTop = chatBox.scrollHeight;
 };
 
@@ -73,7 +73,7 @@ fileInput.addEventListener('change', async (e) => {
         });
 
         const data = await response.json();
-        
+
         uploadStatus.classList.add('hidden');
         if (data.error) {
             alert(data.error);
@@ -87,9 +87,32 @@ fileInput.addEventListener('change', async (e) => {
     }
 });
 
+window.handleDrop = function (event) {
+    event.preventDefault();
+    const dropZone = document.getElementById('drop-zone');
+    dropZone.classList.remove('dragover');
+
+    const files = event.dataTransfer.files;
+    if (files.length > 0) {
+        const file = files[0];
+        // Validate it's a PDF
+        if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
+            alert('Please drop a PDF file.');
+            return;
+        }
+        // Assign the dropped file to the hidden input
+        const fileInput = document.getElementById('pdf-upload');
+        const dataTransfer = new DataTransfer();
+        dataTransfer.items.add(file);
+        fileInput.files = dataTransfer.files;
+        // Trigger the change event – this reuses your existing upload logic
+        fileInput.dispatchEvent(new Event('change'));
+    }
+};
+
 // Configure Marked.js to use Highlight.js
 marked.setOptions({
-    highlight: function(code, lang) {
+    highlight: function (code, lang) {
         const language = hljs.getLanguage(lang) ? lang : 'plaintext';
         return hljs.highlight(code, { language }).value;
     }
@@ -97,14 +120,14 @@ marked.setOptions({
 
 // Custom renderer to add copy buttons to code blocks
 const renderer = new marked.Renderer();
-renderer.code = function(code_or_token, language, escaped) {
+renderer.code = function (code_or_token, language, escaped) {
     // Handle Marked v13+ (token object) vs older versions (positional args)
     let code = typeof code_or_token === 'string' ? code_or_token : code_or_token.text;
     let lang = typeof code_or_token === 'string' ? language : code_or_token.lang;
-    
+
     let validLanguage = 'plaintext';
     let highlightedCode = escapeHTML(code);
-    
+
     try {
         if (lang && hljs.getLanguage(lang)) {
             validLanguage = lang;
@@ -116,10 +139,10 @@ renderer.code = function(code_or_token, language, escaped) {
         // Fallback if highlight.js crashes
         highlightedCode = escapeHTML(code);
     }
-    
+
     // Create a safe ID for the copy button
     const codeId = 'code-' + Math.random().toString(36).substr(2, 9);
-    
+
     // We store the raw code in a hidden div to easily copy it
     return `
         <div class="code-container">
@@ -137,7 +160,7 @@ renderer.code = function(code_or_token, language, escaped) {
 marked.use({ renderer });
 
 function escapeHTML(str) {
-    return str.replace(/[&<>'"]/g, 
+    return str.replace(/[&<>'"]/g,
         tag => ({
             '&': '&amp;',
             '<': '&lt;',
@@ -149,7 +172,7 @@ function escapeHTML(str) {
 }
 
 // Global copy function for the inline buttons
-window.copyCode = function(codeId) {
+window.copyCode = function (codeId) {
     const rawCode = document.getElementById(codeId + '-raw').innerText;
     navigator.clipboard.writeText(rawCode).then(() => {
         // Find the button and show success
@@ -163,19 +186,19 @@ window.copyCode = function(codeId) {
 function addMessage(text, isUser = false) {
     const msgDiv = document.createElement('div');
     msgDiv.className = `message ${isUser ? 'user-msg' : 'system-msg'}`;
-    
+
     const icon = isUser ? 'fa-user' : 'fa-robot';
-    
+
     // Parse markdown if it's the system, else escape user input slightly
     let htmlContent = isUser ? escapeHTML(text).replace(/\n/g, '<br>') : marked.parse(text);
-    
+
     msgDiv.innerHTML = `
         <div class="avatar"><i class="fa-solid ${icon}"></i></div>
         <div class="msg-bubble">
             ${htmlContent}
         </div>
     `;
-    
+
     chatBox.appendChild(msgDiv);
     chatBox.scrollTop = chatBox.scrollHeight;
 }
