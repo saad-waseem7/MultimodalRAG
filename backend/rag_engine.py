@@ -39,14 +39,18 @@ llm = None
 if _api_key:
     llm = ChatGoogleGenerativeAI(model=GEMINI_MODEL, google_api_key=_api_key)
 else:
-    print("[WARN] No GEMINI_API_KEY / GOOGLE_API_KEY found in backend/.env. "
-          "The API will start but every /api/chat and manga upload call will fail.")
+    print(
+        "[WARN] No GEMINI_API_KEY / GOOGLE_API_KEY found in backend/.env. "
+        "The API will start but every /api/chat and manga upload call will fail."
+    )
 
 
 # ---------------------------------------------------------------------------
 # Small infra helpers
 # ---------------------------------------------------------------------------
-def _invoke_with_retry(fn, *args, max_retries: int = 5, base_delay: float = 2.0, **kwargs):
+def _invoke_with_retry(
+    fn, *args, max_retries: int = 5, base_delay: float = 2.0, **kwargs
+):
     """Retries Gemini calls with exponential backoff on rate-limit/quota errors.
     Anything else (bad prompt, auth failure) is raised immediately since retrying
     won't fix it and would just burn quota."""
@@ -57,9 +61,21 @@ def _invoke_with_retry(fn, *args, max_retries: int = 5, base_delay: float = 2.0,
         except Exception as e:
             last_err = e
             msg = str(e).lower()
-            if any(tok in msg for tok in ("429", "rate", "quota", "resource_exhausted", "unavailable", "503")):
-                delay = base_delay * (2 ** attempt)
-                print(f"[RATE LIMIT] retrying in {delay:.1f}s (attempt {attempt + 1}/{max_retries}): {e}")
+            if any(
+                tok in msg
+                for tok in (
+                    "429",
+                    "rate",
+                    "quota",
+                    "resource_exhausted",
+                    "unavailable",
+                    "503",
+                )
+            ):
+                delay = base_delay * (2**attempt)
+                print(
+                    f"[RATE LIMIT] retrying in {delay:.1f}s (attempt {attempt + 1}/{max_retries}): {e}"
+                )
                 time.sleep(delay)
                 continue
             raise
@@ -99,8 +115,11 @@ def _collection_name(book_type: str) -> str:
 
 
 def _get_vector_db(book_type: str) -> Chroma:
-    return Chroma(persist_directory=DB_DIR, embedding_function=embeddings,
-                   collection_name=_collection_name(book_type))
+    return Chroma(
+        persist_directory=DB_DIR,
+        embedding_function=embeddings,
+        collection_name=_collection_name(book_type),
+    )
 
 
 def _page_map_path(book_type: str) -> str:
@@ -154,14 +173,18 @@ def _extract_manga_page_texts(file_path: str) -> dict:
     MANGA_PAGE_DELAY_SECONDS / MAX_MANGA_PAGES) so a big volume doesn't blow a
     free-tier quota in one upload."""
     if llm is None:
-        raise RuntimeError("LLM not initialized. Set GEMINI_API_KEY in backend/.env before uploading manga.")
+        raise RuntimeError(
+            "LLM not initialized. Set GEMINI_API_KEY in backend/.env before uploading manga."
+        )
 
     doc = pymupdf.open(file_path)
     total_pages = len(doc)
     pages_to_process = min(total_pages, MAX_MANGA_PAGES)
     if pages_to_process < total_pages:
-        print(f"[WARN] Manga has {total_pages} pages; only processing the first "
-              f"{pages_to_process} to respect API rate limits (set MAX_MANGA_PAGES to change).")
+        print(
+            f"[WARN] Manga has {total_pages} pages; only processing the first "
+            f"{pages_to_process} to respect API rate limits (set MAX_MANGA_PAGES to change)."
+        )
 
     vision_prompt = (
         "This is a page from a manga/comic book. Transcribe ONLY the dialogue and "
@@ -176,10 +199,12 @@ def _extract_manga_page_texts(file_path: str) -> dict:
         page = doc[i]
         pix = page.get_pixmap(dpi=150)
         img_b64 = base64.b64encode(pix.tobytes("png")).decode("utf-8")
-        message = HumanMessage(content=[
-            {"type": "text", "text": vision_prompt},
-            {"type": "image_url", "image_url": f"data:image/png;base64,{img_b64}"},
-        ])
+        message = HumanMessage(
+            content=[
+                {"type": "text", "text": vision_prompt},
+                {"type": "image_url", "image_url": f"data:image/png;base64,{img_b64}"},
+            ]
+        )
         try:
             text = _llm_text([message]).strip()
         except Exception as e:
@@ -201,9 +226,11 @@ def process_and_store_document(file_path: str, book_type: str = "coding") -> str
     if book_type == "manga":
         page_texts = _extract_manga_page_texts(file_path)
         if not page_texts:
-            return ("Warning: no legible dialogue was extracted from this manga PDF. "
-                     "It may be blank, extremely low-resolution, or the OCR model "
-                     "couldn't read it. Nothing was stored.")
+            return (
+                "Warning: no legible dialogue was extracted from this manga PDF. "
+                "It may be blank, extremely low-resolution, or the OCR model "
+                "couldn't read it. Nothing was stored."
+            )
     else:
         page_texts = _extract_pdf_page_texts(file_path)
 
@@ -254,12 +281,16 @@ def _extract_page_line(question: str):
     return page, line
 
 
-def _answer_precise_location(question: str, book_type: str, page_num: int, line_num, history: list) -> str:
+def _answer_precise_location(
+    question: str, book_type: str, page_num: int, line_num, history: list
+) -> str:
     page_map = _load_page_map(book_type)
     raw_text = page_map.get(str(page_num))
     if raw_text is None:
-        return (f"I cannot find page {page_num} in the uploaded document. "
-                f"Either it hasn't been uploaded yet, or the document has fewer pages.")
+        return (
+            f"I cannot find page {page_num} in the uploaded document. "
+            f"Either it hasn't been uploaded yet, or the document has fewer pages."
+        )
 
     history_block = _format_history(history)
 
@@ -267,14 +298,16 @@ def _answer_precise_location(question: str, book_type: str, page_num: int, line_
         lines = raw_text.split("\n")
         idx = line_num - 1
         if idx < 0 or idx >= len(lines):
-            return (f"Page {page_num} only has {len(lines)} extracted text lines, "
-                     f"so line {line_num} doesn't exist on it.")
+            return (
+                f"Page {page_num} only has {len(lines)} extracted text lines, "
+                f"so line {line_num} doesn't exist on it."
+            )
         target_line = lines[idx]
-        context_snippet = "\n".join(lines[max(0, idx - 1): idx + 2])
+        context_snippet = "\n".join(lines[max(0, idx - 1) : idx + 2])
         prompt = (
             f"{history_block}\n\n"
             f"Exact text of line {line_num} on page {page_num} of the document:\n"
-            f"\"{target_line}\"\n\n"
+            f'"{target_line}"\n\n'
             f"Surrounding lines for context:\n{context_snippet}\n\n"
             f"Question: {question}\n\n"
             f"Answer using ONLY the exact line text above. Quote it precisely."
@@ -294,11 +327,23 @@ def _answer_precise_location(question: str, book_type: str, page_num: int, line_
 # Bug 2: global / whole-book questions via map-reduce (no giant k)
 # ---------------------------------------------------------------------------
 _GLOBAL_KEYWORDS = [
-    "entire book", "whole book", "whole document", "entire document",
-    "summarize the book", "summarize this book", "summary of the book",
-    "throughout the book", "across the book", "whole novel", "entire novel",
-    "full book", "summarize everything", "overall theme", "overall summary",
-    "best problem in the book", "best exercise in the book",
+    "entire book",
+    "whole book",
+    "whole document",
+    "entire document",
+    "summarize the book",
+    "summarize this book",
+    "summary of the book",
+    "throughout the book",
+    "across the book",
+    "whole novel",
+    "entire novel",
+    "full book",
+    "summarize everything",
+    "overall theme",
+    "overall summary",
+    "best problem in the book",
+    "best exercise in the book",
 ]
 
 
@@ -307,7 +352,9 @@ def _is_global_question(question: str) -> bool:
     return any(kw in q for kw in _GLOBAL_KEYWORDS)
 
 
-def _answer_global_question(question: str, book_type: str, vector_db: Chroma, history: list) -> str:
+def _answer_global_question(
+    question: str, book_type: str, vector_db: Chroma, history: list
+) -> str:
     raw = vector_db.get(include=["documents", "metadatas"])
     documents = raw.get("documents", [])
     if not documents:
@@ -364,7 +411,8 @@ def _answer_global_question(question: str, book_type: str, vector_db: Chroma, hi
     truncation_note = (
         f" Note: this book is large, so the answer is based on the first {MAX_GLOBAL_BATCHES} "
         f"sections only and may not reflect the very end of the book."
-        if truncated else ""
+        if truncated
+        else ""
     )
     reduce_prompt = (
         f"{history_block}\n\n"
@@ -401,7 +449,9 @@ def _answer_local_question(question: str, vector_db: Chroma, history: list) -> s
 # ---------------------------------------------------------------------------
 # Entry point used by main.py
 # ---------------------------------------------------------------------------
-def query_rag_system(user_message: str, book_type: str = "coding", history: list = None) -> str:
+def query_rag_system(
+    user_message: str, book_type: str = "coding", history: list = None
+) -> str:
     if llm is None:
         return "ERROR: You must set GEMINI_API_KEY (or GOOGLE_API_KEY) in backend/.env first!"
 
@@ -410,7 +460,9 @@ def query_rag_system(user_message: str, book_type: str = "coding", history: list
 
     page_num, line_num = _extract_page_line(user_message)
     if page_num is not None:
-        return _answer_precise_location(user_message, book_type, page_num, line_num, history)
+        return _answer_precise_location(
+            user_message, book_type, page_num, line_num, history
+        )
 
     if _is_global_question(user_message):
         return _answer_global_question(user_message, book_type, vector_db, history)
